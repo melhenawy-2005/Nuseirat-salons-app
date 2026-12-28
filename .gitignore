@@ -1,0 +1,10 @@
+node_modules/
+dev/dev-config.local.js
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+*-service-account*.json
+service-account*.json
+*-firebase-adminsdk-*.json
+*.log

@@ -1,0 +1,11 @@
+{
+  "name": "صالونات النصيرات",
+  "short_name": "صالونات النصيرات",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#f6f3ef",
+  "theme_color": "#f6f3ef"
+}

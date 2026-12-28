@@ -1,0 +1,10 @@
+.app-shell h1 {
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.shell-note {
+  margin: 0;
+  line-height: 1.6;
+}
