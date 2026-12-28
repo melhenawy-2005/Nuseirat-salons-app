@@ -1,5 +1,4 @@
 {
-  "hosting": {
-    "public": "public"
-  }
+  "hosting": { "public": "public", "predeploy": "node scripts/check-deploy.mjs" },
+  "firestore": { "rules": "firestore.rules" }
 }

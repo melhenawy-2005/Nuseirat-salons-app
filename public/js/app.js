@@ -1,0 +1,111 @@
+import { getSalons, getServices, testNumber } from './firebase-service.js';
+import { SLOTS, days, isFuture, isValid, label } from './calendar.js';
+import { message, url } from './whatsapp.js';
+
+const root = document.querySelector('.app-shell');
+const PENDING = 'الأسعار المعروضة بانتظار تأكيد الصالون، يُرجى التأكد من السعر النهائي قبل الحجز.';
+let timer, token = 0;
+
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter(Boolean));
+  return n;
+};
+const p = (text, cls = '') => el('p', { textContent: text, className: cls });
+const button = (text, onclick, cls = 'card') => el('button', { type: 'button', textContent: text, onclick, className: cls });
+const badge = s => p(s.pricesConfirmed ? `الأسعار معتمدة – آخر تحديث: ${s.priceUpdatedAt}` : 'الأسعار بانتظار تأكيد الصالون', 'badge');
+const show = (title, ...kids) => {
+  root.replaceChildren(...[history.state && button('→ رجوع', () => history.back(), 'back'), el('h1', { textContent: title }), ...kids].filter(Boolean));
+  scrollTo(0, 0);
+};
+const go = state => { history.pushState(state, ''); render(); };
+
+async function load(title, fetcher, draw) {
+  const mine = ++token;
+  show(title, p('جارٍ التحميل…'));
+  try {
+    const data = await fetcher();
+    if (mine === token) draw(data);
+  } catch {
+    if (mine === token) show(title, p('تعذر الاتصال — تحققي من الشبكة وأعيدي المحاولة.'), button('إعادة المحاولة', render, 'cta'));
+  }
+}
+
+function render() {
+  clearInterval(timer);
+  document.onvisibilitychange = null;
+  token++;
+  const s = history.state;
+  if (!s) return load('صالونات النصيرات', getSalons, list => show('صالونات النصيرات',
+    p('اختاري الصالون لعرض الأسعار والحجز'),
+    ...list.map(salon => el('button', { type: 'button', className: 'card', onclick: () => go({ view: 'salon', salon: plain(salon) }) },
+      el('strong', { textContent: salon.name + ' ‹' }), p(salon.address, 'muted'), badge(salon),
+      salon.pricesConfirmed && p(`محدث ${salon.priceUpdatedAt}`, 'muted'))),
+    !list.length && p('لا توجد صالونات متاحة حالياً.')));
+  if (s.view === 'salon') return load(s.salon.name, () => getServices(s.salon.salonId), list => show(s.salon.name,
+    p(s.salon.address, 'muted'), badge(s.salon), !s.salon.pricesConfirmed && p(PENDING, 'warn'),
+    el('h2', { textContent: 'قائمة الأسعار' }),
+    ...list.map(x => el('button', { type: 'button', className: 'card row', onclick: () => go({ view: 'book', salon: s.salon, service: plain(x) }) },
+      el('span', { textContent: x.name }), el('strong', { textContent: x.priceDisplayText }))),
+    el('h2', { textContent: 'التقييمات' }), p('لا توجد تقييمات بعد.', 'muted')));
+  if (s.view === 'book') return booking(s);
+  handoff(s);
+}
+// Firestore timestamps cannot be stored in history.state
+const plain = ({ createdAt, updatedAt, ...rest }) => rest;
+
+function booking({ salon, service }) {
+  let day, slot;
+  const number = testNumber || (salon.whatsappVerified === true && String(salon.whatsapp || '').replace(/\D/g, ''));
+  const dayBox = el('div', { className: 'days' }), slotBox = el('div', { className: 'slots' });
+  const summary = p('', 'card'), warning = p('', 'warn');
+  const field = (text, max, tag = 'input') => el(tag, { placeholder: text, maxLength: max, ariaLabel: text });
+  const name = field('الاسم (اختياري)', 50), phone = field('رقم التواصل (اختياري)', 20), note = field('ملاحظة (اختياري)', 200, 'textarea');
+  const cta = button('تأكيد وإرسال طلب الحجز', send, 'cta');
+  const chip = (text, on, off, pick) => Object.assign(button(text, pick, on ? 'chip on' : 'chip'), { disabled: off });
+
+  function refresh() {
+    const now = new Date(), list = days(now);
+    if (slot && day && !isFuture(day, slot[1], now)) slot = null;
+    if (day && (day < list[0] || !SLOTS.some(x => isFuture(day, x[1], now)))) day = slot = null;
+    dayBox.replaceChildren(...list.map(d => chip(label(d), +d === +day, !SLOTS.some(x => isFuture(d, x[1], now)), () => { day = d; refresh(); })));
+    slotBox.replaceChildren(...SLOTS.map(x => chip(x[0], x === slot, !!day && !isFuture(day, x[1], now), () => { slot = x; refresh(); })));
+    summary.textContent = [salon.name, service.name, day && label(day), slot?.[0], service.priceDisplayText].filter(Boolean).join(' · ');
+    cta.disabled = !number || !isValid(day, slot, now);
+  }
+  function send() {
+    if (!isValid(day, slot)) { refresh(); warning.textContent = 'الموعد المختار لم يعد متاحاً، اختاري وقتاً آخر.'; return; }
+    const text = message({ salon: salon.name, service, date: label(day), time: slot[0], name: name.value, phone: phone.value, note: note.value });
+    window.open(url(number, text), '_blank', 'noopener');
+    // The message holds personal data: keep it in memory only, never in history.state
+    token++; clearInterval(timer); document.onvisibilitychange = null;
+    handoff({ text, number });
+  }
+  show('تأكيد طلب الحجز',
+    !salon.pricesConfirmed && p(PENDING, 'warn'),
+    testNumber && p('وضع التطوير: الرسالة ستُرسل إلى رقم الفريق وليس الصالون', 'warn'),
+    el('h2', { textContent: 'اختاري اليوم' }), dayBox,
+    el('h2', { textContent: 'اختاري الوقت' }), p('الأوقات مقترحة فقط وليست مواعيد مؤكدة.', 'muted'), slotBox,
+    name, phone, note, p('بياناتك تُضاف إلى نص رسالة واتساب، ولا يخزنها التطبيق.', 'muted'),
+    el('h2', { textContent: 'ملخص الحجز' }), summary,
+    p('استخدام التطبيق مجاني – بتدفعي فقط سعر الخدمة في الصالون بدون أي رسوم إضافية.', 'banner'),
+    warning, cta, !number && p('الحجز عبر واتساب غير متاح لهذا الصالون حالياً', 'warn'));
+  refresh();
+  timer = setInterval(refresh, 60000);
+  document.onvisibilitychange = () => document.hidden || refresh();
+}
+
+function handoff({ text, number }) {
+  if (!text) return history.back();
+  const copy = button('نسخ الرسالة', async () => {
+    try { await navigator.clipboard.writeText(text); copy.textContent = 'تم النسخ'; }
+    catch { copy.textContent = 'حددي النص وانسخيه يدوياً'; }
+  }, 'cta');
+  show('أكملي الإرسال',
+    p('تم تجهيز طلبك! أكملي إرسال الرسالة من خلال واتساب. سيتواصل معكِ الصالون لتأكيد الموعد.'),
+    testNumber && p('وضع التطوير: هذا رقم الفريق وليس رقم الصالون', 'warn'),
+    p(`${testNumber ? 'رقم الفريق' : 'رقم الصالون'}: +${number}`), el('pre', { textContent: text }), copy);
+}
+
+addEventListener('popstate', render);
+render();

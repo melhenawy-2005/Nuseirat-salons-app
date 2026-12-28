@@ -4,5 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-server.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.7.0"
   }
 }
