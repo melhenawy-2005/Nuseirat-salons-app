@@ -1,0 +1,204 @@
+# Core-Path Specification — Nuseirat Salons MVP
+
+**Version:** `v1.0`  
+**Status:** `Final`  
+**Course:** `ITCS 4207` | Advanced Entrepreneurship Skills *(Week 9 / Lecture 8)*  
+**Team:** Maryam EL Henawy (`220230592`) | Alaa Raed Thabet (`220230443`)
+
+
+---
+
+## Sources of Truth
+
+| Source | Role |
+| :--- | :--- |
+| **Approved Figma Design** | Visual layout, typography, RTL spacing (`390px` mobile-first) |
+| **`salon-seed-data.md`** | Authoritative salon names, addresses, services, and `priceDisplayText` |
+| **Locked Team Decisions** | Scope boundaries, privacy constraints, and dev/prod rules |
+
+> **Strict Rule:** Never invent missing prices, salon facts, operating hours, or real WhatsApp numbers.
+
+---
+
+## 1. Core Journey & Scope
+
+```text
+S1: Salon List  -->  S2: Details & Prices  -->  S3: Booking Prep  -->  WhatsApp / S4: Handoff
+```
+
+*(Optional contact fields live directly inside **S3**; there is no separate contact-form screen.)*
+
+### Locked Decisions
+
+| Area | Decision |
+| :--- | :--- |
+| **Accounts & Payments** | **None.** No login, signup, profiles, or in-app payments. |
+| **Platform** | Mobile-first **Arabic RTL Web PWA** (`HTML / CSS / JS`, ref width `390px`, currency `₪`). |
+| **Storage (Read-only)** | Firestore stores `salons` and `services` **only**. **NO `bookingRequests` collection**, and zero storage of customer PII (name, phone, note, date, time) anywhere (`Firestore`, `localStorage`, analytics, or logs). |
+| **Prices** | Render `priceDisplayText` **verbatim** from `salon-seed-data.md`. Never infer, recalculate, or replace missing prices with `0`. |
+| **Calendar** | Dynamically generate **30 calendar days** starting from today (**Today + next 29 days**) using the device's local date when S3 opens. Disable past times for today. |
+| **WhatsApp Safety (Production)** | Booking CTA is **disabled** unless `whatsappVerified === true` after human verification with the salon owner. Number format validation alone does **not** prove salon ownership. A missing, invalid, or unverified number disables the CTA with an Arabic explanation. |
+| **WhatsApp Safety (Development)** | Salon records keep `whatsapp: null` until verified. Testing uses a team number from a dev file kept outside the deploy folder (`public/`), so it is never part of a production build. |
+| **No Runtime LLM** | AI is used strictly as a development assistant (documented in AI Log). No chatbot, no runtime AI API calls, and **$0/user runtime LLM token cost** *(hosting, Firebase quotas, and dev tools may have separate limits or costs).* |
+
+### Out of Scope (Cut)
+`Login` · `Profiles` · `Payments` · `Coupons` · `Review submission` · `Photo gallery` · `Push notifications` · `Search/filter chips` · `Maps` · `Admin dashboard` · `Public AI features`
+
+---
+
+## 2. Screen Requirements & Acceptance Criteria
+
+### S1 — Salon List
+
+| Element | Specification |
+| :--- | :--- |
+| **Header** | `صالونات النصيرات` |
+| **Subtitle** | `اختاري الصالون لعرض الأسعار والحجز` |
+| **Badge** | Show `الأسعار معتمدة – آخر تحديث: ديسمبر 2026` only when the salon has `pricesConfirmed === true`; otherwise show `الأسعار بانتظار تأكيد الصالون`. |
+| **Card Content** | Active salons only: name, address pill, `محدث ديسمبر 2026` (confirmed salons only), chevron |
+| **Empty State** | `لا توجد صالونات متاحة حالياً.` |
+| **Error / Offline** | `تعذر الاتصال — تحققي من الشبكة وأعيدي المحاولة.` *(with retry button)* |
+
+> **Acceptance Criteria:** All active seed salons render with correct names and addresses; inactive salons (`active: false`) are hidden.
+
+---
+
+### S2 — Salon Details & Prices
+
+| Element | Specification |
+| :--- | :--- |
+| **Header** | Salon header, trust badge (same `pricesConfirmed` rule as S1), and `قائمة الأسعار` |
+| **Service Rows** | Services belonging **only** to that `salonId` (name on right, exact `priceDisplayText` on left) |
+| **Reviews Block** | Static: `لا توجد تقييمات بعد.` *(no input or submission)* |
+| **Navigation** | Clicking a service passes `salonId`, `serviceId`, and exact `priceDisplayText` to S3 |
+
+> **Acceptance Criteria:** Only services for the selected salon appear; every price matches `priceDisplayText` verbatim.
+
+---
+
+### S3 — Booking Request Preparation
+
+| Element | Specification |
+| :--- | :--- |
+| **Header / Subtitle** | `تأكيد طلب الحجز` / `اختاري اليوم` |
+| **Dynamic Calendar** | **Today + next 29 days** (local device date) |
+| **Proposed Times** | `9:00 ص` · `10:00 ص` · `11:00 ص` · `12:00 ظهرًا` · `1:00 م` · `2:00 م` · `3:00 م` · `4:00 م` |
+| **Availability Note** | Label times clearly as **suggestions only** (not guaranteed/confirmed availability) |
+| **Optional Fields** | Name, Contact Number, Note *(not stored anywhere; trim whitespace; omit completely if empty)* |
+| **Privacy Note** (under optional fields) | `بياناتك تُضاف إلى نص رسالة واتساب، ولا يخزنها التطبيق.` |
+| **No Slots Left Today** | Disable today and ask the user to choose another day |
+| **Banner** | `استخدام التطبيق مجاني – بتدفعي فقط سعر الخدمة في الصالون بدون أي رسوم إضافية.` |
+| **CTA** | `تأكيد وإرسال طلب الحجز` *(disabled until valid date & future time selected, and WhatsApp verified in prod)* |
+| **Revalidation** | **Revalidate the selected date and time immediately before generating the WhatsApp handoff URL.** |
+
+> **Acceptance Criteria:** Summary matches the selected salon, service, and exact price from S2; past times today are disabled and revalidated on CTA click.
+
+---
+
+### WhatsApp Handoff & S4 — Handoff Instructions
+
+**URL Format:**
+```text
+https://wa.me/<digits-only>?text=<URL-encoded-message>
+```
+
+**Message Template:**
+```text
+مرحباً [اسم الصالون]،
+أود حجز: [اسم الخدمة] يوم [اليوم والتاريخ] الساعة [الوقت].
+[الاسم: قيمة الاسم — يُحذف السطر إن كان فارغاً]
+[رقم التواصل: قيمة الرقم — يُحذف السطر إن كان فارغاً]
+السعر المعروض: [priceDisplayText حرفياً].
+الطلب عبر تطبيق صالونات النصيرات.
+[ملاحظة: قيمة الملاحظة — يُحذف السطر إن كانت فارغة]
+شكراً لكم.
+```
+
+**S4 Behavior & Copy:**
+- **Instructions:** `تم تجهيز طلبك! أكملي إرسال الرسالة من خلال واتساب. سيتواصل معكِ الصالون لتأكيد الموعد.`
+- **Never claim success:** Do **not** display `تم الإرسال`, `الحجز مؤكد`, or assume WhatsApp actually opened simply because the button was clicked.
+- **Always-available Fallback:** Show the prepared message text, the destination number (see S4 destination), and a **Copy Message** button on S4 regardless of whether the browser opened WhatsApp.
+
+> **Acceptance Criteria:** Empty optional fields and their labels are omitted completely; no customer data is persisted anywhere; manual copy works reliably.
+
+---
+
+## 3. Data & Security Rules
+
+### Firestore Collections
+
+| Collection | Fields |
+| :--- | :--- |
+| **`salons`** | `salonId`, `name`, `area`, `address`, `whatsapp`, `whatsappVerified` *(bool)*, `pricesConfirmed` *(bool, default false)*, `active` *(bool)*, `priceUpdatedAt` *(string)*, `createdAt` *(Firestore Timestamp)* |
+| **`services`** | `serviceId`, `salonId`, `name`, `category` *(null if unprovided)*, `priceMin` *(opt helper)*, `priceMax` *(opt helper)*, `priceDisplayText` *(authoritative)*, `priceNote`, `durationMin` *(null if unprovided)*, `updatedAt` *(Firestore Timestamp)* |
+
+### Security & Environment Rules
+- **Firestore Rules:** Public read is restricted **only** to `salons` and `services`. All visitor writes are denied (`allow write: if false;`).
+- **Why public read:** `salons` and `services` are a public price catalogue. Publish a salon number only with the owner's consent. All writes stay denied.
+- **Commission:** The message line only marks app requests. The app cannot know whether a booking was completed; each salon counts completed bookings manually, as agreed with it in advance.
+- **S4 destination:** In production, S4 displays the verified salon number used for the handoff. In development, it displays only the team test number with a development warning.
+- **Unconfirmed prices:** When `pricesConfirmed === false`, show on S2 and S3: `الأسعار المعروضة بانتظار تأكيد الصالون، يُرجى التأكد من السعر النهائي قبل الحجز.`
+- **Handoff order:** CTA order: revalidate date and time (on failure show a warning and stay on S3), build the message and URL, call `window.open` in the same click, then render S4 whatever the result.
+- **Optional fields:** trim; limit name to 50, contact number to 20 and note to 200 characters; replace line breaks with spaces; never write their values to the console or error messages.
+- **"Nearby"** means salons listed in the Nuseirat target area, not sorting by the user's location.
+- **Disabled CTA:** Show `الحجز عبر واتساب غير متاح لهذا الصالون حالياً`. Never present a team test number as a salon number.
+- **CTA vs prices:** In production the CTA depends on `whatsappVerified` (plus a valid date and time), not on `pricesConfirmed`; unconfirmed prices keep the pending badge.
+- **Development mode S4:** Display and copy the team test number only, labelled as the team number, with a clear warning.
+- **Number verification:** The owner confirms the number and agrees to publish it; a team member records the date, then sets `whatsappVerified: true`.
+- **Testing:** Rules must be tested before production using Firebase Emulator or an equivalent controlled test.
+- **Credentials:** Never ship admin keys or service-account credentials in frontend code.
+- **Dev/Prod Separation:** Keep dev and prod Firebase configs separate. Dev-only WhatsApp test configuration must be isolated from production configuration and excluded from production builds. Never import test numbers or unconfirmed numbers into production. Upload all 10 salons to production; unverified salons stay visible for price browsing with `whatsapp: null` and the booking button disabled.
+
+---
+
+## 4. Course Deliverables Checklist *(Due Before Week 10)*
+
+> Mark items complete **only** after actual execution and evidence are recorded.
+
+- [ ] **Working Core Path:** Testable URL/build running `S1 -> S2 -> S3 -> WhatsApp/S4`.
+- [ ] **GitHub Repo:** Commit history with **at least 2 contributors** (Maryam & Alaa).
+- [ ] **Updated Backlog:** Clearly marked `Done / Moved / Cut`.
+- [ ] **AI/LLM Integration Note:** State *"No runtime LLM used (dev-only AI assistant, $0/user runtime token cost; hosting/Firebase/dev tools tracked separately)"*.
+- [ ] **Privacy Checklist:** Verified read-only rules, zero customer PII persisted, dev/prod separated.
+- [ ] **5 Real Testers Booked:** Names/slots agreed for Week 10 testing (observe: reaching WhatsApp handoff; understanding the appointment is unconfirmed).
+- [ ] **Test Set:** 10–20 real booking inputs on the core path; record `N of M correct`.
+- [ ] **Cost per Active User:** LLM `$0`; record hosting/Firebase estimate, source link and date.
+- [ ] **AI Output Validation:** Not applicable (no runtime AI) — confirm this is accepted by the instructor.
+- [ ] **Team AI Log:** Every AI use recorded.
+- [ ] **Individual AI Code Reviews:** 1 real AI-proposed change reviewed per member (`proposed / changed / why`).
+- [ ] **Textbook Ch. 7 Review:** Short reading note per member.
+
+---
+
+## 5. Backlog (MoSCoW)
+
+Status values: `Planned` / `Done` / `Moved` / `Cut`.
+
+| User story | Priority | Acceptance | Evidence | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| See nearby salons in one place and open their price lists | Must | S1, S2 | Interviews 5–9 | Planned |
+| See when a price was last updated | Must | S1, S2 (confirmed salons) | Interviews 6, 10 | Planned |
+| Request a booking at a chosen time | Must | S3, WhatsApp, S4 | Interviews 7, 8 | Planned |
+| See which salons are near me | Should | S1 address | Interviews 5–7 | Planned |
+| Read reviews from real bookings | Should | Later version | Interview 10 | Moved: no real bookings yet |
+| Salon owner sends prices on WhatsApp | Should | Later version | Interview 3; Week 6 | Moved: prices are updated manually for now |
+| Ask the salon questions before booking | Should | Later version | Test 4 | Moved: only an optional note in the booking message for now |
+| See photos of the salon's work | Could | — | Guess (Week 4) | Cut: not needed for the core path |
+| See a short reason for each price | Could | Later version | Test 4 | Moved: no confirmed explanations yet |
+| Side-by-side comparison and budget filter | Won't (this time) | — | Interviews 5, 9 | Cut |
+| Map and distance filter | Won't (this time) | — | Interviews 5, 7 | Cut |
+
+---
+
+## 6. Instruction to AI Coding Tool *(First Response Only)*
+
+> Read this spec and `salon-seed-data.md`. In your first response, provide a **technical implementation plan only**—do NOT write code, create/modify files, or touch Firebase. Include:
+> 1. Minimal PWA file tree & file responsibilities.
+> 2. Mapping of seed data & exact `priceDisplayText` preservation.
+> 3. Logic for dynamic 30-day local calendar (Today + 29 days), disabling past times today, and revalidating date/time on CTA click.
+> 4. WhatsApp URL encoding, empty-line omission, isolated dev-only test number handling, and always-available manual-copy fallback on S4.
+> 5. Draft read-only Firestore rules (restricted to `salons` & `services`) + Emulator test plan & dev/prod separation.
+> 6. Small step-by-step prompts for implementation.
+> 7. Open questions or missing facts (ask, never invent).
+>
+> Stop and wait for team approval before writing any code.
