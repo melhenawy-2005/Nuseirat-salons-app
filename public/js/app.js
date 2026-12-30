@@ -103,7 +103,6 @@ function handoff({ text, number }) {
   }, 'cta');
   show('خطوة أخيرة',
     p('اضغطي «إرسال» في واتساب، وسيتواصل معكِ الصالون لتأكيد الموعد.', 'lead'),
-    testNumber && p('وضع التطوير: هذا رقم الفريق وليس رقم الصالون', 'warn'),
     button('العودة للصالونات', () => history.go(-2), 'cta'),
     el('details', {},
       el('summary', { textContent: 'ما فتح واتساب؟' }),
