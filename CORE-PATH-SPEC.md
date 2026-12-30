@@ -1,6 +1,6 @@
 # Core-Path Specification — Nuseirat Salons MVP
 
-**Version:** `v1.0`  
+**Version:** `v1.1`  
 **Status:** `Final`  
 **Course:** `ITCS 4207` | Advanced Entrepreneurship Skills *(Week 9 / Lecture 8)*  
 **Team:** Maryam EL Henawy (`220230592`) | Alaa Raed Thabet (`220230443`)
@@ -12,7 +12,8 @@
 
 | Source | Role |
 | :--- | :--- |
-| **Approved Figma Design** | Visual layout, typography, RTL spacing (`390px` mobile-first) |
+| **Approved Figma Design** | Screen flow and content, RTL, `390px` mobile-first |
+| **`public/css/components.css`** | Current visual design (royal mauve and gold) |
 | **`salon-seed-data.md`** | Authoritative salon names, addresses, services, and `priceDisplayText` |
 | **Locked Team Decisions** | Scope boundaries, privacy constraints, and dev/prod rules |
 
@@ -115,9 +116,10 @@ https://wa.me/<digits-only>?text=<URL-encoded-message>
 ```
 
 **S4 Behavior & Copy:**
-- **Instructions:** `تم تجهيز طلبك! أكملي إرسال الرسالة من خلال واتساب. سيتواصل معكِ الصالون لتأكيد الموعد.`
+- **Header / Instructions:** `خطوة أخيرة` / `اضغطي «إرسال» في واتساب، وسيتواصل معكِ الصالون لتأكيد الموعد.`
+- **Return:** A `العودة للصالونات` button goes back to the salon list.
 - **Never claim success:** Do **not** display `تم الإرسال`, `الحجز مؤكد`, or assume WhatsApp actually opened simply because the button was clicked.
-- **Always-available Fallback:** Show the prepared message text, the destination number (see S4 destination), and a **Copy Message** button on S4 regardless of whether the browser opened WhatsApp.
+- **Always-available Fallback:** Under the expandable link `ما فتح واتساب؟`, show the destination number (see S4 destination), the prepared message text, and a **Copy Message** button, regardless of whether the browser opened WhatsApp.
 
 > **Acceptance Criteria:** Empty optional fields and their labels are omitted completely; no customer data is persisted anywhere; manual copy works reliably.
 
@@ -156,8 +158,8 @@ https://wa.me/<digits-only>?text=<URL-encoded-message>
 > Mark items complete **only** after actual execution and evidence are recorded.
 
 - [ ] **Working Core Path:** Testable URL/build running `S1 -> S2 -> S3 -> WhatsApp/S4`.
-- [ ] **GitHub Repo:** Commit history with **at least 2 contributors** (Maryam & Alaa).
-- [ ] **Updated Backlog:** Clearly marked `Done / Moved / Cut`.
+- [x] **GitHub Repo:** Commit history with **at least 2 contributors** (Maryam & Alaa).
+- [x] **Updated Backlog:** Clearly marked `Done / Moved / Cut`.
 - [ ] **AI/LLM Integration Note:** State *"No runtime LLM used (dev-only AI assistant, $0/user runtime token cost; hosting/Firebase/dev tools tracked separately)"*.
 - [ ] **Privacy Checklist:** Verified read-only rules, zero customer PII persisted, dev/prod separated.
 - [ ] **5 Real Testers Booked:** Names/slots agreed for Week 10 testing (observe: reaching WhatsApp handoff; understanding the appointment is unconfirmed).
@@ -176,10 +178,10 @@ Status values: `Planned` / `Done` / `Moved` / `Cut`.
 
 | User story | Priority | Acceptance | Evidence | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| See nearby salons in one place and open their price lists | Must | S1, S2 | Interviews 5–9 | Planned |
-| See when a price was last updated | Must | S1, S2 (confirmed salons) | Interviews 6, 10 | Planned |
-| Request a booking at a chosen time | Must | S3, WhatsApp, S4 | Interviews 7, 8 | Planned |
-| See which salons are near me | Should | S1 address | Interviews 5–7 | Planned |
+| See nearby salons in one place and open their price lists | Must | S1, S2 | Interviews 5–9 | Done |
+| See when a price was last updated | Must | S1, S2 (confirmed salons) | Interviews 6, 10 | Done |
+| Request a booking at a chosen time | Must | S3, WhatsApp, S4 | Interview 7; prototype tests 1–5 | Done |
+| See which salons are near me | Should | S1 address | Interviews 5–7 | Done |
 | Read reviews from real bookings | Should | Later version | Interview 10 | Moved: no real bookings yet |
 | Salon owner sends prices on WhatsApp | Should | Later version | Interview 3; Week 6 | Moved: prices are updated manually for now |
 | Ask the salon questions before booking | Should | Later version | Test 4 | Moved: only an optional note in the booking message for now |

@@ -188,8 +188,8 @@ Order matches **S1 (Salon List)** display order.
 | **S3 Summary Fields** | Salon / Service / Selected Date & Time (dynamic) / Exact Price (`priceDisplayText`) |
 | **S3 Calendar Range** | **30 calendar days starting from today (Today + next 29 days)** based on device local date |
 | **S3 Suggested Slots** | `9:00 ص` · `10:00 ص` · `11:00 ص` · `12:00 ظهرًا` · `1:00 م` · `2:00 م` · `3:00 م` · `4:00 م` *(past times today disabled & revalidated on CTA click)* |
-| **S4 Instructions** | `تم تجهيز طلبك! أكملي إرسال الرسالة من خلال واتساب. سيتواصل معكِ الصالون لتأكيد الموعد.` |
-| **S4 Fallback** | Always display prepared message text, destination number, and manual **Copy Message** button |
+| **S4 Instructions** | `خطوة أخيرة` — `اضغطي «إرسال» في واتساب، وسيتواصل معكِ الصالون لتأكيد الموعد.` + button `العودة للصالونات` |
+| **S4 Fallback** | Under `ما فتح واتساب؟`: destination number, prepared message text, and manual **Copy Message** button |
 
 ---
 
