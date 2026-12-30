@@ -101,10 +101,14 @@ function handoff({ text, number }) {
     try { await navigator.clipboard.writeText(text); copy.textContent = 'تم النسخ'; }
     catch { copy.textContent = 'حددي النص وانسخيه يدوياً'; }
   }, 'cta');
-  show('أكملي الإرسال',
-    p('تم تجهيز طلبك! أكملي إرسال الرسالة من خلال واتساب. سيتواصل معكِ الصالون لتأكيد الموعد.'),
+  show('خطوة أخيرة',
+    p('اضغطي «إرسال» في واتساب، وسيتواصل معكِ الصالون لتأكيد الموعد.', 'lead'),
     testNumber && p('وضع التطوير: هذا رقم الفريق وليس رقم الصالون', 'warn'),
-    p(`${testNumber ? 'رقم الفريق' : 'رقم الصالون'}: +${number}`), el('pre', { textContent: text }), copy);
+    button('العودة للصالونات', () => history.go(-2), 'cta'),
+    el('details', {},
+      el('summary', { textContent: 'ما فتح واتساب؟' }),
+      p(`${testNumber ? 'رقم الفريق' : 'رقم الصالون'}: +${number}`), el('pre', { textContent: text }), copy));
+  root.querySelector('h1').className = 'small';
 }
 
 addEventListener('popstate', render);

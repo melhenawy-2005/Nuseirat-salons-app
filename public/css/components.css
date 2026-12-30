@@ -57,3 +57,8 @@ button.card:hover,button.card:active{transform:translateY(-3px);box-shadow:0 18p
 .chip.on{box-shadow:0 8px 16px #451a3d44}
 .back{z-index:2;margin-top:18px;margin-inline-start:6px}
 .card.row>strong{font-family:Tajawal,sans-serif;font-size:.9rem}
+h1.small{padding:58px 20px 24px;font-size:1.5rem;background:linear-gradient(155deg,#6b2c5c,#2a0c25)}
+.lead{text-align:center;font-size:1.1rem;font-weight:700;line-height:1.8;margin:22px 8px}
+details{margin-top:18px;text-align:center}
+summary{cursor:pointer;color:var(--soft);text-decoration:underline}
+details pre{text-align:start}
