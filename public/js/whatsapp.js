@@ -5,4 +5,5 @@ export function message({ salon, service, date, time, name, phone, note }) {
     n && `الاسم: ${n}`, p && `رقم التواصل: ${p}`, `السعر المعروض: ${service.priceDisplayText}.`,
     'الطلب عبر تطبيق صالونات النصيرات.', t && `ملاحظة: ${t}`, 'شكراً لكم.'].filter(Boolean).join('\n');
 }
+export const question = salon => `مرحباً ${salon}،\nعندي استفسار عن الخدمات والأسعار قبل الحجز.\nعبر تطبيق صالونات النصيرات.`;
 export const url = (number, text) => `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;

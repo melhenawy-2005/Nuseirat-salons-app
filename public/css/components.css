@@ -62,3 +62,7 @@ h1.small{padding:58px 20px 24px;font-size:1.5rem;background:linear-gradient(155d
 details{margin-top:18px;text-align:center}
 summary{cursor:pointer;color:var(--soft);text-decoration:underline}
 details pre{text-align:start}
+.badge{margin-inline-end:6px}
+.badge.ok{background:#e6f5e9;color:#24603a}
+.badge.off{background:#f1ecef;color:#6b5866}
+.ask{width:100%;margin:14px 0 0;padding:13px;border:1px solid var(--plum);border-radius:30px;background:#fff;color:var(--plum);font-weight:800}

@@ -1,10 +1,15 @@
 import { getSalons, getServices, testNumber } from './firebase-service.js';
 import { SLOTS, days, isFuture, isValid, label } from './calendar.js';
-import { message, url } from './whatsapp.js';
+import { message, question, url } from './whatsapp.js';
 
 const root = document.querySelector('.app-shell');
 const PENDING = 'الأسعار المعروضة بانتظار تأكيد الصالون، يُرجى التأكد من السعر النهائي قبل الحجز.';
+const CLOSED = 'الحجز غير متاح حالياً';
 let timer, token = 0;
+
+// Development uses the team number for every salon; production needs an owner-verified number
+const numberOf = s => testNumber || (s.whatsappVerified === true && String(s.whatsapp || '').replace(/\D/g, '')) || '';
+const openWhatsApp = (number, text) => window.open(url(number, text), '_blank', 'noopener');
 
 const el = (tag, props = {}, ...kids) => {
   const n = Object.assign(document.createElement(tag), props);
@@ -13,7 +18,8 @@ const el = (tag, props = {}, ...kids) => {
 };
 const p = (text, cls = '') => el('p', { textContent: text, className: cls });
 const button = (text, onclick, cls = 'card') => el('button', { type: 'button', textContent: text, onclick, className: cls });
-const badge = s => p(s.pricesConfirmed ? `الأسعار معتمدة – آخر تحديث: ${s.priceUpdatedAt}` : 'الأسعار بانتظار تأكيد الصالون', 'badge');
+const badge = s => p(s.pricesConfirmed ? `الأسعار معتمدة – آخر تحديث: ${s.priceUpdatedAt}` : 'الأسعار بانتظار تأكيد الصالون', s.pricesConfirmed ? 'badge ok' : 'badge');
+const bookable = s => p(numberOf(s) ? 'الحجز متاح عبر واتساب' : CLOSED, numberOf(s) ? 'badge ok' : 'badge off');
 const show = (title, ...kids) => {
   root.replaceChildren(...[history.state && button('→ رجوع', () => history.back(), 'back'), el('h1', { textContent: title }), ...kids].filter(Boolean));
   scrollTo(0, 0);
@@ -38,25 +44,28 @@ function render() {
   const s = history.state;
   if (!s) return load('صالونات النصيرات', getSalons, list => show('صالونات النصيرات',
     p('اختاري الصالون لعرض الأسعار والحجز'),
-    ...list.map(salon => el('button', { type: 'button', className: 'card', onclick: () => go({ view: 'salon', salon: plain(salon) }) },
-      el('strong', { textContent: salon.name + ' ‹' }), p(salon.address, 'muted'), badge(salon),
-      salon.pricesConfirmed && p(`محدث ${salon.priceUpdatedAt}`, 'muted'))),
+    ...[...list].sort((a, b) => !!numberOf(b) - !!numberOf(a)).map(salon => el('button', { type: 'button', className: 'card', onclick: () => go({ view: 'salon', salon: plain(salon) }) },
+      el('strong', { textContent: salon.name + ' ‹' }), p(salon.address, 'muted'), bookable(salon), badge(salon))),
     !list.length && p('لا توجد صالونات متاحة حالياً.')));
   if (s.view === 'salon') return load(s.salon.name, () => getServices(s.salon.salonId), list => show(s.salon.name,
     p(s.salon.address, 'muted'), badge(s.salon), !s.salon.pricesConfirmed && p(PENDING, 'warn'),
+    numberOf(s.salon) ? button('اسألي الصالون قبل الحجز', () => openWhatsApp(numberOf(s.salon), question(s.salon.name)), 'ask')
+      : p(`${CLOSED} لهذا الصالون. بتقدري تشوفي الأسعار فقط.`, 'warn'),
     el('h2', { textContent: 'قائمة الأسعار' }),
-    ...list.map(x => el('button', { type: 'button', className: 'card row', onclick: () => go({ view: 'book', salon: s.salon, service: plain(x) }) },
+    ...list.map(x => row(numberOf(s.salon) && (() => go({ view: 'book', salon: s.salon, service: plain(x) })),
       el('span', { textContent: x.name }), el('strong', { textContent: x.priceDisplayText }))),
     el('h2', { textContent: 'التقييمات' }), p('لا توجد تقييمات بعد.', 'muted')));
   if (s.view === 'book') return booking(s);
   handoff(s);
 }
+// A row without an action is plain text, so nothing looks tappable when booking is unavailable
+const row = (onclick, ...kids) => onclick ? el('button', { type: 'button', className: 'card row', onclick }, ...kids) : el('div', { className: 'card row' }, ...kids);
 // Firestore timestamps cannot be stored in history.state
 const plain = ({ createdAt, updatedAt, ...rest }) => rest;
 
 function booking({ salon, service }) {
   let day, slot;
-  const number = testNumber || (salon.whatsappVerified === true && String(salon.whatsapp || '').replace(/\D/g, ''));
+  const number = numberOf(salon);
   const dayBox = el('div', { className: 'days' }), slotBox = el('div', { className: 'slots' });
   const summary = p('', 'card'), warning = p('', 'warn');
   const field = (text, max, tag = 'input') => el(tag, { placeholder: text, maxLength: max, ariaLabel: text });
@@ -76,7 +85,7 @@ function booking({ salon, service }) {
   function send() {
     if (!isValid(day, slot)) { refresh(); warning.textContent = 'الموعد المختار لم يعد متاحاً، اختاري وقتاً آخر.'; return; }
     const text = message({ salon: salon.name, service, date: label(day), time: slot[0], name: name.value, phone: phone.value, note: note.value });
-    window.open(url(number, text), '_blank', 'noopener');
+    openWhatsApp(number, text);
     // The message holds personal data: keep it in memory only, never in history.state
     token++; clearInterval(timer); document.onvisibilitychange = null;
     handoff({ text, number });
@@ -103,6 +112,7 @@ function handoff({ text, number }) {
   }, 'cta');
   show('خطوة أخيرة',
     p('اضغطي «إرسال» في واتساب، وسيتواصل معكِ الصالون لتأكيد الموعد.', 'lead'),
+    testNumber && p('وضع التطوير: هذا رقم الفريق وليس رقم الصالون', 'warn'),
     button('العودة للصالونات', () => history.go(-2), 'cta'),
     el('details', {},
       el('summary', { textContent: 'ما فتح واتساب؟' }),
