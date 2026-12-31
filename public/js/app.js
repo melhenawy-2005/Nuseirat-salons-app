@@ -1,5 +1,6 @@
-import { getSalons, getServices, testNumber } from './firebase-service.js';
+import { getSalons, getServices, getAllServices, testNumber } from './firebase-service.js';
 import { SLOTS, days, isFuture, isValid, label } from './calendar.js';
+import { ALL_GROUPS, compare } from './groups.js';
 import { message, question, url } from './whatsapp.js';
 
 const root = document.querySelector('.app-shell');
@@ -24,7 +25,9 @@ const show = (title, ...kids) => {
   root.replaceChildren(...[history.state && button('→ رجوع', () => history.back(), 'back'), el('h1', { textContent: title }), ...kids].filter(Boolean));
   scrollTo(0, 0);
 };
-const go = state => { history.pushState(state, ''); render(); };
+// depth = how many steps we are away from the home screen
+const go = state => { history.pushState({ ...state, depth: (history.state?.depth || 0) + 1 }, ''); render(); };
+const goHome = () => history.state ? history.go(-(history.state.depth || 1)) : render();
 
 async function load(title, fetcher, draw) {
   const mine = ++token;
@@ -44,6 +47,7 @@ function render() {
   const s = history.state;
   if (!s) return load('صالونات النصيرات', getSalons, list => show('صالونات النصيرات',
     p('اختاري الصالون لعرض الأسعار والحجز'),
+    button('قارني الأسعار حسب الخدمة', () => go({ view: 'compare' }), 'ask'),
     ...[...list].sort((a, b) => !!numberOf(b) - !!numberOf(a)).map(salon => el('button', { type: 'button', className: 'card', onclick: () => go({ view: 'salon', salon: plain(salon) }) },
       el('strong', { textContent: salon.name + ' ‹' }), p(salon.address, 'muted'), bookable(salon), badge(salon))),
     !list.length && p('لا توجد صالونات متاحة حالياً.')));
@@ -55,8 +59,23 @@ function render() {
     ...list.map(x => row(numberOf(s.salon) && (() => go({ view: 'book', salon: s.salon, service: plain(x) })),
       el('span', { textContent: x.name }), el('strong', { textContent: x.priceDisplayText }))),
     el('h2', { textContent: 'التقييمات' }), p('لا توجد تقييمات بعد.', 'muted')));
+  if (s.view === 'compare') return comparison(s);
   if (s.view === 'book') return booking(s);
   handoff(s);
+}
+function comparison({ group }) {
+  const title = ALL_GROUPS.find(g => g.id === group)?.name || 'قارني الأسعار';
+  return load(title, () => Promise.all([getSalons(), getAllServices()]), ([salons, services]) => {
+    if (!group) return show(title, p('اختاري الخدمة اللي بدك ياها'), el('div', { className: 'groups' },
+      ...ALL_GROUPS.map(g => [g, new Set(compare(g.id, salons, services).map(x => x.salon.salonId)).size]).filter(([, n]) => n)
+        .map(([g, n]) => el('button', { type: 'button', className: 'chip', onclick: () => go({ view: 'compare', group: g.id }) },
+          el('strong', { textContent: g.name }), p(n === 1 ? 'صالون واحد' : n === 2 ? 'صالونين' : `${n} ${n > 10 ? 'صالون' : 'صالونات'}`, 'muted')))));
+    show(title, p('مرتبة من الأقل سعراً حسب بداية السعر', 'muted'), p('الخدمات مش متطابقة دايماً بين الصالونات. اقرئي اسم الخدمة قبل ما تقارني.', 'warn'),
+      ...compare(group, salons, services).map(({ service, salon }) => row(
+        () => go(numberOf(salon) ? { view: 'book', salon: plain(salon), service: plain(service) } : { view: 'salon', salon: plain(salon) }),
+        el('span', {}, el('b', { textContent: salon.name }), p(service.name, 'muted'), badge(salon), bookable(salon)),
+        el('strong', { textContent: service.priceDisplayText }))));
+  });
 }
 // A row without an action is plain text, so nothing looks tappable when booking is unavailable
 const row = (onclick, ...kids) => onclick ? el('button', { type: 'button', className: 'card row', onclick }, ...kids) : el('div', { className: 'card row' }, ...kids);
@@ -113,7 +132,7 @@ function handoff({ text, number }) {
   show('خطوة أخيرة',
     p('اضغطي «إرسال» في واتساب، وسيتواصل معكِ الصالون لتأكيد الموعد.', 'lead'),
     testNumber && p('وضع التطوير: هذا رقم الفريق وليس رقم الصالون', 'warn'),
-    button('العودة للصالونات', () => history.go(-2), 'cta'),
+    button('العودة للصالونات', goHome, 'cta'),
     el('details', {},
       el('summary', { textContent: 'ما فتح واتساب؟' }),
       p(`${testNumber ? 'رقم الفريق' : 'رقم الصالون'}: +${number}`), el('pre', { textContent: text }), copy));

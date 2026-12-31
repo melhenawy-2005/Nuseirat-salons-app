@@ -28,3 +28,4 @@ async function read(name, ...filters) {
 }
 export const getSalons = async () => (await read('salons', ['active', '==', true])).sort((a, b) => a.salonId.localeCompare(b.salonId));
 export const getServices = async id => (await read('services', ['salonId', '==', id])).sort((a, b) => a.serviceId.localeCompare(b.serviceId));
+export const getAllServices = () => read('services');
