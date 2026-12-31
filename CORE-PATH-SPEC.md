@@ -1,6 +1,6 @@
 # Core-Path Specification — Nuseirat Salons MVP
 
-**Version:** `v1.1`  
+**Version:** `v1.2`  
 **Status:** `Final`  
 **Course:** `ITCS 4207` | Advanced Entrepreneurship Skills *(Week 9 / Lecture 8)*  
 **Team:** Maryam EL Henawy (`220230592`) | Alaa Raed Thabet (`220230443`)
@@ -27,6 +27,8 @@
 S1: Salon List  -->  S2: Details & Prices  -->  S3: Booking Prep  -->  WhatsApp / S4: Handoff
 ```
 
+A second entry from S1 leads to the same booking screen: `S1 --> Compare by service --> S3`.
+
 *(Optional contact fields live directly inside **S3**; there is no separate contact-form screen.)*
 
 ### Locked Decisions
@@ -43,7 +45,7 @@ S1: Salon List  -->  S2: Details & Prices  -->  S3: Booking Prep  -->  WhatsApp 
 | **No Runtime LLM** | AI is used strictly as a development assistant (documented in AI Log). No chatbot, no runtime AI API calls, and **$0/user runtime LLM token cost** *(hosting, Firebase quotas, and dev tools may have separate limits or costs).* |
 
 ### Out of Scope (Cut)
-`Login` · `Profiles` · `Payments` · `Coupons` · `Review submission` · `Photo gallery` · `Push notifications` · `Search/filter chips` · `Maps` · `Admin dashboard` · `Public AI features`
+`Login` · `Profiles` · `Payments` · `Coupons` · `Review submission` · `Photo gallery` · `Push notifications` · `Text search and budget filter` · `Maps` · `Admin dashboard` · `Public AI features`
 
 ---
 
@@ -60,7 +62,7 @@ S1: Salon List  -->  S2: Details & Prices  -->  S3: Booking Prep  -->  WhatsApp 
 | **Empty State** | `لا توجد صالونات متاحة حالياً.` |
 | **Error / Offline** | `تعذر الاتصال — تحققي من الشبكة وأعيدي المحاولة.` *(with retry button)* |
 
-> **Acceptance Criteria:** All active seed salons render with correct names and addresses; inactive salons (`active: false`) are hidden.
+> **Acceptance Criteria:** All active seed salons render with correct names and addresses; inactive salons (`active: false`) are hidden. Each card says whether booking is available (`whatsappVerified`), and bookable salons come first.
 
 ---
 
@@ -73,7 +75,18 @@ S1: Salon List  -->  S2: Details & Prices  -->  S3: Booking Prep  -->  WhatsApp 
 | **Reviews Block** | Static: `لا توجد تقييمات بعد.` *(no input or submission)* |
 | **Navigation** | Clicking a service passes `salonId`, `serviceId`, and exact `priceDisplayText` to S3 |
 
-> **Acceptance Criteria:** Only services for the selected salon appear; every price matches `priceDisplayText` verbatim.
+> **Acceptance Criteria:** Only services for the selected salon appear; every price matches `priceDisplayText` verbatim. A verified salon shows `اسألي الصالون قبل الحجز`, which opens WhatsApp with a question message. An unverified salon says booking is unavailable and its services are not tappable. `priceReason` appears under a service only when the salon has given it.
+
+---
+
+### Compare by service
+
+| Element | Specification |
+| :--- | :--- |
+| **Entry** | `قارني الأسعار حسب الخدمة` on S1 |
+| **Groups** | Defined in `public/js/groups.js`. Grouping is ours; the service name and price are shown exactly as the salon wrote them |
+| **Order** | Lowest starting price first; services without a price in shekels last |
+| **Tap** | Opens S3 for a verified salon, or S2 for an unverified one |
 
 ---
 
@@ -111,6 +124,7 @@ https://wa.me/<digits-only>?text=<URL-encoded-message>
 [رقم التواصل: قيمة الرقم — يُحذف السطر إن كان فارغاً]
 السعر المعروض: [priceDisplayText حرفياً].
 الطلب عبر تطبيق صالونات النصيرات.
+رقم الطلب: [NS-XXXXX]
 [ملاحظة: قيمة الملاحظة — يُحذف السطر إن كانت فارغة]
 شكراً لكم.
 ```
@@ -137,7 +151,9 @@ https://wa.me/<digits-only>?text=<URL-encoded-message>
 ### Security & Environment Rules
 - **Firestore Rules:** Public read is restricted **only** to `salons` and `services`. All visitor writes are denied (`allow write: if false;`).
 - **Why public read:** `salons` and `services` are a public price catalogue. Publish a salon number only with the owner's consent. All writes stay denied.
-- **Commission:** The message line only marks app requests. The app cannot know whether a booking was completed; each salon counts completed bookings manually, as agreed with it in advance.
+- **Commission:** The message line marks app requests and carries a random reference (`NS-XXXXX`), also shown on S4. It is not stored by the app. The app cannot know whether a booking was completed; each salon counts completed bookings manually, as agreed with it in advance.
+- **Usage counts:** Off until Google Analytics is enabled in the Firebase project. Events: `home_open`, `compare_open`, `salon_open`, `ask_salon`, `service_select`, `booking_send`. Only salon, service and group ids are sent; never a name, number, note, date or reference. S1 tells users when counting is on.
+- **Optional salon fields:** `openHour`, `lastHour` (0–23) and `closedDays` (0 = Sunday … 6 = Saturday) replace the default 9:00–16:00 suggestions. Optional service field: `priceReason`. Fill them only with what the salon confirmed.
 - **S4 destination:** In production, S4 displays the verified salon number used for the handoff. In development, it displays only the team test number with a development warning.
 - **Unconfirmed prices:** When `pricesConfirmed === false`, show on S2 and S3: `الأسعار المعروضة بانتظار تأكيد الصالون، يُرجى التأكد من السعر النهائي قبل الحجز.`
 - **Handoff order:** CTA order: revalidate date and time (on failure show a warning and stay on S3), build the message and URL, call `window.open` in the same click, then render S4 whatever the result.
@@ -184,10 +200,11 @@ Status values: `Planned` / `Done` / `Moved` / `Cut`.
 | See which salons are near me | Should | S1 address | Interviews 5–7 | Done |
 | Read reviews from real bookings | Should | Later version | Interview 10 | Moved: no real bookings yet |
 | Salon owner sends prices on WhatsApp | Should | Later version | Interview 3; Week 6 | Moved: prices are updated manually for now |
-| Ask the salon questions before booking | Should | Later version | Test 4 | Moved: only an optional note in the booking message for now |
+| Ask the salon questions before booking | Should | S2 | Test 4 | Done for salons with a verified number |
 | See photos of the salon's work | Could | — | Guess (Week 4) | Cut: not needed for the core path |
-| See a short reason for each price | Could | Later version | Test 4 | Moved: no confirmed explanations yet |
-| Side-by-side comparison and budget filter | Won't (this time) | — | Interviews 5, 9 | Cut |
+| See a short reason for each price | Could | S2, compare | Tests 2, 4 | Moved: supported by `priceReason`, waiting for salon answers |
+| Compare salons for one service | Should | Compare by service | Interviews 5, 9 | Done |
+| Budget filter | Won't (this time) | — | Interviews 5, 9 | Cut |
 | Map and distance filter | Won't (this time) | — | Interviews 5, 7 | Cut |
 
 ---

@@ -1,5 +1,5 @@
 import { getSalons, getServices, getAllServices, testNumber, statsOn, track } from './firebase-service.js';
-import { SLOTS, days, isFuture, isValid, label } from './calendar.js';
+import { slotsOf, days, hasSlot, isFuture, isValid, label } from './calendar.js';
 import { ALL_GROUPS, compare } from './groups.js';
 import { message, question, reference, url } from './whatsapp.js';
 
@@ -23,6 +23,8 @@ const badge = s => p(s.pricesConfirmed ? `الأسعار معتمدة – آخر
 const bookable = s => p(numberOf(s) ? 'الحجز متاح عبر واتساب' : CLOSED, numberOf(s) ? 'badge ok' : 'badge off');
 const show = (title, ...kids) => {
   root.replaceChildren(...[history.state && button('→ رجوع', () => history.back(), 'back'), el('h1', { textContent: title }), ...kids].filter(Boolean));
+  // The tall header is for the home screen only
+  if (history.state) root.querySelector('h1').className = 'small';
   scrollTo(0, 0);
 };
 // depth = how many steps we are away from the home screen
@@ -58,7 +60,7 @@ function render() {
       : p(`${CLOSED} لهذا الصالون. بتقدري تشوفي الأسعار فقط.`, 'warn'),
     el('h2', { textContent: 'قائمة الأسعار' }),
     ...list.map(x => row(numberOf(s.salon) && (() => go({ view: 'book', salon: s.salon, service: plain(x) })),
-      el('span', { textContent: x.name }), el('strong', { textContent: x.priceDisplayText }))),
+      el('span', {}, x.name, reason(x)), el('strong', { textContent: x.priceDisplayText }))),
     el('h2', { textContent: 'التقييمات' }), p('لا توجد تقييمات بعد.', 'muted'))));
   if (s.view === 'compare') return comparison(s);
   if (s.view === 'book') return booking(s);
@@ -75,12 +77,14 @@ function comparison({ group }) {
     show(title, p('مرتبة من الأقل سعراً حسب بداية السعر', 'muted'), p('الخدمات مش متطابقة دايماً بين الصالونات. اقرئي اسم الخدمة قبل ما تقارني.', 'warn'),
       ...compare(group, salons, services).map(({ service, salon }) => row(
         () => go(numberOf(salon) ? { view: 'book', salon: plain(salon), service: plain(service) } : { view: 'salon', salon: plain(salon) }),
-        el('span', {}, el('b', { textContent: salon.name }), p(service.name, 'muted'), badge(salon), bookable(salon)),
+        el('span', {}, el('b', { textContent: salon.name }), p(service.name, 'muted'), reason(service), badge(salon), bookable(salon)),
         el('strong', { textContent: service.priceDisplayText }))));
   });
 }
 // A row without an action is plain text, so nothing looks tappable when booking is unavailable
 const row = (onclick, ...kids) => onclick ? el('button', { type: 'button', className: 'card row', onclick }, ...kids) : el('div', { className: 'card row' }, ...kids);
+// priceReason is optional and filled only with what the salon told us, e.g. why the price varies
+const reason = x => x.priceReason && p(x.priceReason, 'muted');
 // Firestore timestamps cannot be stored in history.state
 const plain = ({ createdAt, updatedAt, ...rest }) => rest;
 
@@ -94,19 +98,26 @@ function booking({ salon, service }) {
   const field = (text, max, tag = 'input') => el(tag, { placeholder: text, maxLength: max, ariaLabel: text });
   const name = field('الاسم (اختياري)', 50), phone = field('رقم التواصل (اختياري)', 20), note = field('ملاحظة (اختياري)', 200, 'textarea');
   const cta = button('تأكيد وإرسال طلب الحجز', send, 'cta');
-  const chip = (text, on, off, pick) => Object.assign(button(text, pick, on ? 'chip on' : 'chip'), { disabled: off });
+  const slots = slotsOf(salon);
+  const chip = (text, on, off, pick) => Object.assign(button(text, pick, on ? 'chip on' : 'chip'), { disabled: off, ariaPressed: String(on) });
+  // Redraw the chips without losing keyboard focus
+  const redraw = (box, chips) => {
+    const i = [...box.children].indexOf(document.activeElement);
+    box.replaceChildren(...chips);
+    box.children[i]?.focus({ preventScroll: true });
+  };
 
   function refresh() {
     const now = new Date(), list = days(now);
     if (slot && day && !isFuture(day, slot[1], now)) slot = null;
-    if (day && (day < list[0] || !SLOTS.some(x => isFuture(day, x[1], now)))) day = slot = null;
-    dayBox.replaceChildren(...list.map(d => chip(label(d), +d === +day, !SLOTS.some(x => isFuture(d, x[1], now)), () => { day = d; refresh(); })));
-    slotBox.replaceChildren(...SLOTS.map(x => chip(x[0], x === slot, !!day && !isFuture(day, x[1], now), () => { slot = x; refresh(); })));
+    if (day && (day < list[0] || !hasSlot(day, salon, now))) day = slot = null;
+    redraw(dayBox, list.map(d => chip(label(d), +d === +day, !hasSlot(d, salon, now), () => { day = d; refresh(); })));
+    redraw(slotBox, slots.map(x => chip(x[0], x === slot, !!day && !isFuture(day, x[1], now), () => { slot = x; refresh(); })));
     summary.textContent = [salon.name, service.name, day && label(day), slot?.[0], service.priceDisplayText].filter(Boolean).join(' · ');
-    cta.disabled = !number || !isValid(day, slot, now);
+    cta.disabled = !number || !isValid(day, slot, salon, now);
   }
   function send() {
-    if (!isValid(day, slot)) { refresh(); warning.textContent = 'الموعد المختار لم يعد متاحاً، اختاري وقتاً آخر.'; return; }
+    if (!isValid(day, slot, salon)) { refresh(); warning.textContent = 'الموعد المختار لم يعد متاحاً، اختاري وقتاً آخر.'; return; }
     const text = message({ salon: salon.name, service, date: label(day), time: slot[0], name: name.value, phone: phone.value, note: note.value, ref });
     openWhatsApp(number, text);
     track('booking_send', ids);
@@ -142,8 +153,8 @@ function handoff({ text, number, ref }) {
     el('details', {},
       el('summary', { textContent: 'ما فتح واتساب؟' }),
       p(`${testNumber ? 'رقم الفريق' : 'رقم الصالون'}: +${number}`), el('pre', { textContent: text }), copy));
-  root.querySelector('h1').className = 'small';
 }
 
+if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('/sw.js').catch(() => {});
 addEventListener('popstate', render);
 render();
