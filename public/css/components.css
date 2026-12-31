@@ -69,3 +69,4 @@ details pre{text-align:start}
 .groups{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 .groups .chip{padding:16px 8px;font-size:.95rem}
 .row b{font-weight:800;color:var(--plum)}
+.center{text-align:center}

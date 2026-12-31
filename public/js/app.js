@@ -1,7 +1,7 @@
-import { getSalons, getServices, getAllServices, testNumber } from './firebase-service.js';
+import { getSalons, getServices, getAllServices, testNumber, statsOn, track } from './firebase-service.js';
 import { SLOTS, days, isFuture, isValid, label } from './calendar.js';
 import { ALL_GROUPS, compare } from './groups.js';
-import { message, question, url } from './whatsapp.js';
+import { message, question, reference, url } from './whatsapp.js';
 
 const root = document.querySelector('.app-shell');
 const PENDING = 'الأسعار المعروضة بانتظار تأكيد الصالون، يُرجى التأكد من السعر النهائي قبل الحجز.';
@@ -45,20 +45,21 @@ function render() {
   document.onvisibilitychange = null;
   token++;
   const s = history.state;
-  if (!s) return load('صالونات النصيرات', getSalons, list => show('صالونات النصيرات',
+  if (!s) return load('صالونات النصيرات', getSalons, list => (track('home_open'), show('صالونات النصيرات',
     p('اختاري الصالون لعرض الأسعار والحجز'),
     button('قارني الأسعار حسب الخدمة', () => go({ view: 'compare' }), 'ask'),
     ...[...list].sort((a, b) => !!numberOf(b) - !!numberOf(a)).map(salon => el('button', { type: 'button', className: 'card', onclick: () => go({ view: 'salon', salon: plain(salon) }) },
       el('strong', { textContent: salon.name + ' ‹' }), p(salon.address, 'muted'), bookable(salon), badge(salon))),
-    !list.length && p('لا توجد صالونات متاحة حالياً.')));
-  if (s.view === 'salon') return load(s.salon.name, () => getServices(s.salon.salonId), list => show(s.salon.name,
+    !list.length && p('لا توجد صالونات متاحة حالياً.'),
+    statsOn && p('بنعدّ خطوات الاستخدام عبر Google Analytics (مثل فتح صالون أو اختيار خدمة) لتحسين التطبيق، بدون اسمك أو رقمك.', 'muted'))));
+  if (s.view === 'salon') return load(s.salon.name, () => getServices(s.salon.salonId), list => (track('salon_open', { salon_id: s.salon.salonId }), show(s.salon.name,
     p(s.salon.address, 'muted'), badge(s.salon), !s.salon.pricesConfirmed && p(PENDING, 'warn'),
-    numberOf(s.salon) ? button('اسألي الصالون قبل الحجز', () => openWhatsApp(numberOf(s.salon), question(s.salon.name)), 'ask')
+    numberOf(s.salon) ? button('اسألي الصالون قبل الحجز', () => { track('ask_salon', { salon_id: s.salon.salonId }); openWhatsApp(numberOf(s.salon), question(s.salon.name)); }, 'ask')
       : p(`${CLOSED} لهذا الصالون. بتقدري تشوفي الأسعار فقط.`, 'warn'),
     el('h2', { textContent: 'قائمة الأسعار' }),
     ...list.map(x => row(numberOf(s.salon) && (() => go({ view: 'book', salon: s.salon, service: plain(x) })),
       el('span', { textContent: x.name }), el('strong', { textContent: x.priceDisplayText }))),
-    el('h2', { textContent: 'التقييمات' }), p('لا توجد تقييمات بعد.', 'muted')));
+    el('h2', { textContent: 'التقييمات' }), p('لا توجد تقييمات بعد.', 'muted'))));
   if (s.view === 'compare') return comparison(s);
   if (s.view === 'book') return booking(s);
   handoff(s);
@@ -70,6 +71,7 @@ function comparison({ group }) {
       ...ALL_GROUPS.map(g => [g, new Set(compare(g.id, salons, services).map(x => x.salon.salonId)).size]).filter(([, n]) => n)
         .map(([g, n]) => el('button', { type: 'button', className: 'chip', onclick: () => go({ view: 'compare', group: g.id }) },
           el('strong', { textContent: g.name }), p(n === 1 ? 'صالون واحد' : n === 2 ? 'صالونين' : `${n} ${n > 10 ? 'صالون' : 'صالونات'}`, 'muted')))));
+    track('compare_open', { group_id: group });
     show(title, p('مرتبة من الأقل سعراً حسب بداية السعر', 'muted'), p('الخدمات مش متطابقة دايماً بين الصالونات. اقرئي اسم الخدمة قبل ما تقارني.', 'warn'),
       ...compare(group, salons, services).map(({ service, salon }) => row(
         () => go(numberOf(salon) ? { view: 'book', salon: plain(salon), service: plain(service) } : { view: 'salon', salon: plain(salon) }),
@@ -84,6 +86,8 @@ const plain = ({ createdAt, updatedAt, ...rest }) => rest;
 
 function booking({ salon, service }) {
   let day, slot;
+  const ref = reference(), ids = { salon_id: salon.salonId, service_id: service.serviceId };
+  track('service_select', ids);
   const number = numberOf(salon);
   const dayBox = el('div', { className: 'days' }), slotBox = el('div', { className: 'slots' });
   const summary = p('', 'card'), warning = p('', 'warn');
@@ -103,11 +107,12 @@ function booking({ salon, service }) {
   }
   function send() {
     if (!isValid(day, slot)) { refresh(); warning.textContent = 'الموعد المختار لم يعد متاحاً، اختاري وقتاً آخر.'; return; }
-    const text = message({ salon: salon.name, service, date: label(day), time: slot[0], name: name.value, phone: phone.value, note: note.value });
+    const text = message({ salon: salon.name, service, date: label(day), time: slot[0], name: name.value, phone: phone.value, note: note.value, ref });
     openWhatsApp(number, text);
+    track('booking_send', ids);
     // The message holds personal data: keep it in memory only, never in history.state
     token++; clearInterval(timer); document.onvisibilitychange = null;
-    handoff({ text, number });
+    handoff({ text, number, ref });
   }
   show('تأكيد طلب الحجز',
     !salon.pricesConfirmed && p(PENDING, 'warn'),
@@ -123,7 +128,7 @@ function booking({ salon, service }) {
   document.onvisibilitychange = () => document.hidden || refresh();
 }
 
-function handoff({ text, number }) {
+function handoff({ text, number, ref }) {
   if (!text) return history.back();
   const copy = button('نسخ الرسالة', async () => {
     try { await navigator.clipboard.writeText(text); copy.textContent = 'تم النسخ'; }
@@ -131,6 +136,7 @@ function handoff({ text, number }) {
   }, 'cta');
   show('خطوة أخيرة',
     p('اضغطي «إرسال» في واتساب، وسيتواصل معكِ الصالون لتأكيد الموعد.', 'lead'),
+    p(`رقم طلبك: ${ref}`, 'muted center'),
     testNumber && p('وضع التطوير: هذا رقم الفريق وليس رقم الصالون', 'warn'),
     button('العودة للصالونات', goHome, 'cta'),
     el('details', {},
