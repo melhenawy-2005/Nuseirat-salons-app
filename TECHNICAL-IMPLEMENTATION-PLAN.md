@@ -78,6 +78,8 @@ All `js/` and `css/` paths in this plan are inside `public/`.
 
 ### Environment Setup Rules
 * **Dev config:** Create `dev/dev-config.local.js` locally (gitignored, never inside `public/`). It holds the development Firebase web config and the team test number; leave the number empty until the team chooses it.
+* **Two Firebase projects:** The public site uses `nuseirat-salons-dev-3866d` (the name is historical; it is the live project). Local development uses `nuseirat-salons-test`. Both names are in `scripts/projects.mjs`, and `dev-server.mjs` refuses to start if the local config points at the live project.
+* **Test project rules:** Publish the same `firestore.rules` in both projects. `.firebaserc` lists only the live project, so `firebase deploy` never targets the test project by accident.
 * **Environment selection:** If `/dev-config.js` loads, use its Firebase config. Otherwise use the config Firebase Hosting serves at `/__/firebase/init.json` for the deployed project. If neither loads, show the connection error. Never hard-code production config locally.
 * **Development CTA:** Enabled only when date and time are valid **and** a team test number is present; otherwise disabled with a development-only explanation.
 * **Deploy check:** `check-deploy.mjs` fails if `public/` contains the team test number or the dev config file.
@@ -155,7 +157,7 @@ All `js/` and `css/` paths in this plan are inside `public/`.
 
 **Seed Import Workflow (No Client Writes):**
 1. Prepare records from `salon-seed-data.md` with deterministic IDs.
-2. Run `scripts/import-seed.mjs` (Firebase Admin SDK) locally against the **development** project; it sets `FieldValue.serverTimestamp()`. It prints which documents were created and which were skipped, and uses `create()` with the deterministic IDs and skips existing documents, so re-running it makes no duplicates and overwrites no later edits. Changes to existing records are made deliberately, one by one.
+2. Run `scripts/import-seed.mjs` (Firebase Admin SDK) locally against the **test** project (`nuseirat-salons-test`). It stops if the key belongs to the live project, unless `--live` is passed; it sets `FieldValue.serverTimestamp()`. It prints which documents were created and which were skipped, and uses `create()` with the deterministic IDs and skips existing documents, so re-running it makes no duplicates and overwrites no later edits. Changes to existing records are made deliberately, one by one.
 3. Keep the service-account key outside the repository (path via `GOOGLE_APPLICATION_CREDENTIALS`). Never give production credentials to an AI agent.
 4. Verify document counts (10 salons, 80 services), IDs, field types and exact `priceDisplayText`.
 5. Production import: Upload all 10 salons to production; unverified salons stay visible for price browsing with `whatsapp: null` and the booking button disabled. Never import test numbers.
