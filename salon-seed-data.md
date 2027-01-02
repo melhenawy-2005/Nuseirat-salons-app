@@ -226,7 +226,8 @@ Do not guess any of these. Update the tables only after the salon answers.
 
 | Item | What to confirm | Done |
 | :--- | :--- | :--- |
-| All salons | Real WhatsApp number, consent to publish it, and approval of the listed prices | [ ] |
+| All salons | Consent to publish the WhatsApp number and listed prices (given 16/12/2026) | [x] |
+| All salons except wow center | The real WhatsApp number, checked with the owner, and that the listed prices are still correct | [ ] |
 | `salon-01` البروتين | `خصم 20% مع شامبو هدية` is an offer, not a price: agree a price or display text | [ ] |
 | `salon-01` offers `(بدل …)` | Still valid? Until when? | [ ] |
 | `salon-06` سويت | What the service is | [ ] |

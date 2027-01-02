@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { LIVE, TEST } from "./projects.mjs";
 
 const PORT = 8080;
 const HOST = "0.0.0.0";
@@ -18,6 +19,7 @@ const TYPES = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
   ".ico": "image/x-icon",
   ".webp": "image/webp",
   ".txt": "text/plain; charset=utf-8",
@@ -142,7 +144,16 @@ server.on("error", (err) => {
   process.exit(1);
 });
 
+// Local work must never read the public site's data
+const devConfig = await fs.readFile(DEV_CONFIG, "utf8").catch(() => "");
+const project = devConfig.match(/projectId["']?\s*:\s*["']([^"']+)["']/)?.[1];
+if (project === LIVE) {
+  console.error(`الملف dev/dev-config.local.js ما زال على مشروع الموقع العام (${LIVE}). ضعي فيه إعدادات مشروع التجارب (${TEST}) ثم أعيدي التشغيل.`);
+  process.exit(1);
+}
+
 server.listen(PORT, HOST, () => {
+  console.log(`مشروع Firebase: ${project ?? "غير محدد، أنشئي dev/dev-config.local.js"}`);
   console.log(`على هذا الجهاز: http://localhost:${PORT}`);
   const phones = phoneAddresses();
   if (phones.length === 0) {
