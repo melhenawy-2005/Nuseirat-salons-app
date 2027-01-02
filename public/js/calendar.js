@@ -12,3 +12,5 @@ export const days = (now = new Date()) => Array.from({ length: 30 }, (_, i) => n
 export const hasSlot = (day, salon, now = new Date()) => isOpen(day, salon) && slotsOf(salon).some(x => isFuture(day, x[1], now));
 export const isValid = (day, slot, salon, now = new Date()) => !!day && !!slot && isOpen(day, salon) && slotsOf(salon).some(x => x[1] === slot[1]) && days(now).some(d => +d === +day) && isFuture(day, slot[1], now);
 export const label = d => d.toLocaleDateString('ar-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
+const part = (d, o) => d.toLocaleDateString('ar-u-nu-latn', o);
+export const parts = d => ({ weekday: part(d, { weekday: 'long' }), date: String(d.getDate()), month: part(d, { month: 'long' }) });
